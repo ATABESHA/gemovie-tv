@@ -1,0 +1,45 @@
+name: Build Samsung Kinogo update
+
+# Rebuilds samsung/kinogo/dist (Kinogo for Samsung TVs as one page + version.txt) whenever Kinogo
+# or its Samsung parts change, and commits it. Kinogo on the TV checks dist/version.txt at start,
+# downloads a newer page and uses it from its next start, so the TV updates without a PC.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'kinogo/src/main/assets/**'
+      - 'samsung/kinogo/**'
+      - '!samsung/kinogo/dist/**'
+      - 'samsung/fonts/**'
+      - 'tools/samsung/legacy.js'
+      - 'tools/samsung/build-kinogo.js'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: samsung-kinogo
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # the version is counted from the history
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Build
+        run: node tools/samsung/build-kinogo.js
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add samsung/kinogo/dist
+          git diff --cached --quiet && exit 0
+          git commit -m "Rebuild Samsung Kinogo update ($(cat samsung/kinogo/dist/version.txt))"
+          git pull --rebase origin main
+          git push origin HEAD:main
